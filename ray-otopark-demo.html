@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genel Müdürlük Bahçe Otoparkı – 3D Rezervasyon (Demo)</title>
+<style>
+  :root{--bg:#0f1720;--panel:#16212d;--line:#26384a;--txt:#e6edf3;--mut:#8aa0b4;--acc:#e30613;--ok:#2fbf71;--warn:#f0a500;--vip:#8b5cf6;--ev:#14b8a6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--txt);overflow:hidden}
+  #app{display:grid;grid-template-columns:1fr 360px;height:100vh}
+  #scene{position:relative}
+  canvas{display:block}
+  header{position:absolute;top:0;left:0;right:0;padding:12px 16px;display:flex;gap:12px;align-items:center;background:linear-gradient(#0f1720ee,#0f172000);pointer-events:none}
+  header *{pointer-events:auto}
+  .brand{font-weight:700;font-size:17px}.brand span{color:var(--acc)}
+  .tag{font-size:11px;padding:3px 8px;border-radius:20px;background:#ffffff18;color:var(--mut)}
+  .legend{position:absolute;left:16px;bottom:16px;background:#16212dcc;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;display:grid;grid-template-columns:auto auto;gap:4px 14px}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .views{position:absolute;right:16px;bottom:16px;display:flex;gap:6px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#1d2b39;color:var(--txt);border-radius:8px;padding:7px 11px}
+  button:hover{border-color:#3d5872}
+  button.pri{background:var(--acc);border-color:var(--acc);font-weight:600}
+  button.dng{background:transparent;border-color:#7a2a2a;color:#ff8a8a}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+  .card{background:#1b2836;border:1px solid var(--line);border-radius:12px;padding:12px}
+  h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+  select,input{width:100%;font:inherit;background:#0f1720;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+  label{font-size:12px;color:var(--mut);display:block;margin:8px 0 4px}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  .perm{margin-top:8px;font-size:12px;padding:7px 9px;border-radius:8px}
+  .perm.yes{background:#2fbf7122;color:#7ee2a8}.perm.no{background:#f0a50022;color:#ffd27a}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+  .stats b{display:block;font-size:20px}.stats small{color:var(--mut);font-size:11px}
+  #slotInfo .big{font-size:22px;font-weight:700}
+  .list{font-size:12px;max-height:220px;overflow:auto}
+  .list div{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .muted{color:var(--mut);font-size:12px}
+  #toast{position:absolute;top:60px;left:50%;transform:translateX(-50%);background:#1b2836;border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+  #tip{position:absolute;pointer-events:none;background:#000c;padding:5px 8px;border-radius:6px;font-size:12px;display:none}
+  @media(max-width:860px){#app{grid-template-columns:1fr;grid-template-rows:55vh 45vh}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene">
+    <header>
+      <div class="brand">Ray Sigorta <span>GM Bahçe Otoparkı</span></div>
+      <div class="tag">Demo · Tarabya / Kireçburnu</div>
+    </header>
+    <div class="legend">
+      <div><span class="dot" style="background:var(--ok)"></span>Boş</div>
+      <div><span class="dot" style="background:var(--acc)"></span>Rezerve</div>
+      <div><span class="dot" style="background:var(--vip)"></span>Üst yönetim</div>
+      <div><span class="dot" style="background:var(--ev)"></span>Elektrikli (şarj)</div>
+      <div><span class="dot" style="background:var(--warn)"></span>Misafir</div>
+      <div><span class="dot" style="background:#fff"></span>Seçili</div>
+    </div>
+    <div class="views">
+      <button data-v="iso">Perspektif</button>
+      <button data-v="top">Kuşbakışı</button>
+      <button data-v="gate">Giriş kapısı</button>
+    </div>
+    <div id="toast"></div>
+    <div id="tip"></div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h3>Oturum (demo kullanıcı)</h3>
+      <select id="user"></select>
+      <div id="permBox" class="perm"></div>
+    </div>
+
+    <div class="card">
+      <h3>Tarih</h3>
+      <div class="row">
+        <button id="prevDay">‹</button>
+        <input type="date" id="date">
+        <button id="nextDay">›</button>
+      </div>
+      <div class="stats" style="margin-top:10px">
+        <div><b id="sFree">0</b><small>Boş</small></div>
+        <div><b id="sRes">0</b><small>Rezerve</small></div>
+        <div><b id="sPct">0%</b><small>Doluluk</small></div>
+      </div>
+    </div>
+
+    <div class="card" id="slotInfo">
+      <h3>Seçili park yeri</h3>
+      <div class="muted">3D sahnede bir park yerine tıklayın.</div>
+    </div>
+
+    <div class="card">
+      <h3>Günün rezervasyonları</h3>
+      <div class="list" id="dayList"></div>
+    </div>
+
+    <div class="card">
+      <h3>İşlem kaydı</h3>
+      <div class="list" id="log"></div>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ================== YETKİ MODELİ ==================
+   Kademe: 1 Uzman, 2 Yönetmen/Müdür, 3 Direktör, 4 GMY, 5 Genel Müdür
+   Kural: kademe >= 3 (Direktör ve üstü) rezervasyon yapar/iptal eder/atar.
+   Üst yönetim yerleri (VIP) yalnızca GMY ve üstü tarafından atanabilir.
+   Bir kullanıcı, kendinden üst kademenin yaptığı rezervasyonu iptal edemez. */
+const ROLES = {1:"Uzman",2:"Müdür",3:"Direktör",4:"Genel Müdür Yardımcısı",5:"Genel Müdür"};
+const MIN_LEVEL = 3, VIP_LEVEL = 4;
+const USERS = [
+  {id:1,name:"Genel Müdür",level:5,plate:"34 RAY 001"},
+  {id:2,name:"GMY – Teknik",level:4,plate:"34 RAY 102"},
+  {id:3,name:"GMY – Finans",level:4,plate:"34 RAY 103"},
+  {id:4,name:"Direktör – BT",level:3,plate:"34 BT 3030"},
+  {id:5,name:"Direktör – İK",level:3,plate:"34 IK 4040"},
+  {id:6,name:"Müdür – Hasar",level:2,plate:"34 HS 5050"},
+  {id:7,name:"Uzman – Satış",level:1,plate:"34 ST 6060"},
+];
+
+/* ================== PARK YERLERİ ================== */
+const SLOTS = [];
+(function(){
+  // Ön bahçe: 2 sıra x 8, ortada araç yolu
+  for(let r=0;r<2;r++) for(let c=0;c<8;c++){
+    const n = r*8+c+1;
+    let type = "std";
+    if(r===0 && c<3) type="vip";
+    else if(r===0 && c===7) type="ev";
+    else if(r===1 && c===7) type="ev";
+    else if(r===1 && c<2) type="guest";
+    SLOTS.push({id:"P"+String(n).padStart(2,"0"),type,x:-21+c*6,z: r===0? 9 : 21, rot: r===0?0:Math.PI});
+  }
+  // Yan bahçe: 6 yer
+  for(let i=0;i<6;i++) SLOTS.push({id:"Y"+(i+1),type:i<2?"guest":"std",x:31,z:-6+i*4.2,rot:-Math.PI/2,side:true});
+})();
+const TYPE_LABEL={std:"Standart",vip:"Üst yönetim",ev:"Elektrikli (şarj)",guest:"Misafir"};
+
+/* ================== DURUM ================== */
+let reservations = {}; // key date -> {slotId: {...}}
+const store = { get(){try{return JSON.parse(localStorage.getItem("ray_park_demo")||"null")}catch(e){return null}},
+                set(v){try{localStorage.setItem("ray_park_demo",JSON.stringify(v))}catch(e){}} };
+const today = new Date(); const iso = d=>d.toISOString().slice(0,10);
+reservations = store.get() || seed();
+function seed(){
+  const r={}, t=iso(today);
+  r[t]={
+    P01:{userId:1,for:"Genel Müdür",plate:"34 RAY 001",by:1,note:""},
+    P02:{userId:2,for:"GMY – Teknik",plate:"34 RAY 102",by:1,note:""},
+    P05:{userId:4,for:"Direktör – BT",plate:"34 BT 3030",by:4,note:""},
+    P09:{userId:null,for:"Misafir – Reasürör ziyareti",plate:"06 ABC 123",by:5,note:"10:00 toplantı"},
+    Y3:{userId:6,for:"Müdür – Hasar",plate:"34 HS 5050",by:5,note:"Direktör ataması"},
+  };
+  return r;
+}
+let logs=[]; let currentUser=USERS[3]; let currentDate=iso(today); let selected=null;
+const dayRes=()=> (reservations[currentDate] ||= {});
+const canManage=u=>u.level>=MIN_LEVEL;
+
+/* ================== 3D SAHNE ================== */
+const host=document.getElementById("scene");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+host.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xa9cbe6); scene.fog=new THREE.Fog(0xa9cbe6,140,320);
+const camera=new THREE.PerspectiveCamera(45,1,0.5,800);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.maxPolarAngle=Math.PI/2.1; controls.minDistance=20; controls.maxDistance=220;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x5a7040,.65));
+const sun=new THREE.DirectionalLight(0xfff1dc,1.0); sun.position.set(-60,90,70); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-90,right:90,top:90,bottom:-90,far:300});
+scene.add(sun);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85},o));
+function box(w,h,d,mat,x,y,z,cast=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m}
+
+// Zemin, deniz, cadde
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400),M(0x6f9a4c)); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(400,160),M(0x2b6c9e,{roughness:.25,metalness:.2})); sea.rotation.x=-Math.PI/2; sea.position.set(0,.05,-125); scene.add(sea);
+box(400,.2,6,M(0xd8cfb8),0,.1,-44,false);                       // sahil şeridi
+box(400,.15,12,M(0x3b3f45),0,.08,40,false);                      // Haydar Aliyev Cad.
+for(let x=-190;x<190;x+=10) box(5,.02,.35,M(0xf4f4f4),x,.17,40,false);
+box(400,.3,2.5,M(0xbfbfbf),0,.15,33.2,false);                    // kaldırım
+
+// Bahçe duvarı + giriş kapısı
+const wallM=M(0xe8e2d4);
+box(34,1.4,.5,wallM,-24,.7,32); box(34,1.4,.5,wallM,30,.7,32);
+box(.5,1.4,76,wallM,46.5,.7,-6); box(.5,1.4,76,wallM,-40.5,.7,-6);
+box(.6,2.6,.6,M(0x555555),-6.7,1.3,32); box(.6,2.6,.6,M(0x555555),12.7,1.3,32);
+const barrier=box(9,.25,.25,M(0xe30613),-2,1.1,32.3); barrier.geometry.translate(4.5,0,0); barrier.position.x=-6.2;
+
+// Asfalt alanları ve çizgiler
+const asph=M(0x4a4e55);
+box(52,.12,30,asph,0,.06,15,false);
+box(10,.12,40,asph,31,.06,0,false);
+box(20,.12,6,asph,3,.06,30,false);
+
+// Bina (cam cephe, kademeli kütle)
+const glass=M(0x7fa8c7,{roughness:.15,metalness:.6});
+const frame=M(0xf2f2f2,{roughness:.6});
+function building(w,h,d,x,z){
+  box(w,h,d,glass,x,h/2,z);
+  for(let y=3.4;y<h;y+=3.4) box(w+.3,.35,d+.3,frame,x,y,z);
+  for(let i=-w/2;i<=w/2;i+=3) box(.25,h,d+.32,frame,x+i,h/2,z);
+}
+building(48,20.4,16,0,-18);
+building(22,13.6,12,-30,-14);
+box(49,.8,17,M(0xdedede),0,20.8,-18);
+box(14,.4,5,M(0x9a9a9a),0,3.6,-8.6);                         // giriş saçağı
+box(5,3.2,.3,M(0x2a3a4a,{roughness:.2,metalness:.5}),0,1.6,-9.9);
+// Logo tabelası (sadece metin, kurum marka görseli kullanılmadı)
+(function(){const c=document.createElement("canvas");c.width=512;c.height=96;const g=c.getContext("2d");
+ g.fillStyle="#ffffff";g.fillRect(0,0,512,96);g.fillStyle="#c8102e";g.font="bold 58px Segoe UI,Arial";g.textAlign="center";g.fillText("RAY SİGORTA",256,68);
+ const t=new THREE.CanvasTexture(c);const m=new THREE.Mesh(new THREE.PlaneGeometry(16,3),new THREE.MeshBasicMaterial({map:t}));m.position.set(0,17.5,-9.9);scene.add(m);})();
+
+// Ağaçlar ve çim adaları
+function tree(x,z,s=1){const t=box(.5*s,2.4*s,.5*s,M(0x6b4a2b),x,1.2*s,z);const f=new THREE.Mesh(new THREE.SphereGeometry(2*s,10,8),M(0x3f7a33));f.position.set(x,3.6*s,z);f.castShadow=true;scene.add(f)}
+[[-36,28],[-36,0],[-36,-30],[42,28],[42,-38],[-12,-42],[14,-42],[-28,-40],[36,-42],[22,-4],[-22,-4]].forEach(p=>tree(p[0],p[1],1+Math.random()*.4));
+box(52,.25,2.2,M(0x5f8f3f),0,.13,26.6,false);
+for(let x=-24;x<=24;x+=8) tree(x,26.6,.55);
+
+// Park yerleri
+const slotMeshes=[]; const carGroup=new THREE.Group(); scene.add(carGroup);
+const COLORS={free:0x2fbf71,res:0xe30613,vip:0x8b5cf6,ev:0x14b8a6,guest:0xf0a500,sel:0xffffff};
+SLOTS.forEach(s=>{
+  const w=s.side?4.4:5, d=s.side?5.6:7.2;
+  const geo=new THREE.PlaneGeometry(s.side?d:w-0.4, s.side?w-0.4:d);
+  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:COLORS.free,transparent:true,opacity:.55,roughness:1}));
+  m.rotation.x=-Math.PI/2; m.position.set(s.x,.14,s.z); m.userData.slot=s; scene.add(m); slotMeshes.push(m); s.mesh=m;
+  // beyaz çizgiler
+  if(!s.side){box(.15,.02,d,M(0xffffff),s.x-w/2,.13,s.z,false);box(.15,.02,d,M(0xffffff),s.x+w/2,.13,s.z,false);}
+  else {box(d,.02,.15,M(0xffffff),s.x,.13,s.z-w/2,false);box(d,.02,.15,M(0xffffff),s.x,.13,s.z+w/2,false);}
+  // etiket
+  const c=document.createElement("canvas");c.width=128;c.height=64;const g=c.getContext("2d");
+  g.fillStyle="#fff";g.font="bold 40px Arial";g.textAlign="center";g.fillText(s.id,64,46);
+  const lbl=new THREE.Mesh(new THREE.PlaneGeometry(2.4,1.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+  lbl.rotation.x=-Math.PI/2; lbl.rotation.z=s.rot===Math.PI?Math.PI:(s.side?Math.PI/2:0);
+  const off=s.side?{x:2.2,z:0}:{x:0,z:s.rot===0?-2.8:2.8};
+  lbl.position.set(s.x+off.x,.16,s.z+off.z); scene.add(lbl);
+  if(s.type==="ev"){box(.5,1.5,.4,M(0x14b8a6),s.x,.75,s.z+(s.rot===0?-3.8:3.8));}
+});
+function makeCar(color){
+  const g=new THREE.Group(); const body=M(color,{roughness:.35,metalness:.5});
+  const b=new THREE.Mesh(new THREE.BoxGeometry(2.1,.9,4.4),body); b.position.y=.75; b.castShadow=true; g.add(b);
+  const top=new THREE.Mesh(new THREE.BoxGeometry(1.8,.7,2.3),M(0x1d2733,{roughness:.2,metalness:.6})); top.position.set(0,1.5,-.2); top.castShadow=true; g.add(top);
+  [[-1,1.4],[1,1.4],[-1,-1.4],[1,-1.4]].forEach(p=>{const w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,14),M(0x111111));w.rotation.z=Math.PI/2;w.position.set(p[0],.42,p[1]);g.add(w)});
+  return g;
+}
+const CAR_COLORS=[0x1a1a1a,0xdedede,0x2c3e66,0x7a7f86,0x8a1c1c,0xf4f4f4];
+
+function refresh3D(){
+  carGroup.clear();
+  const res=dayRes();
+  SLOTS.forEach((s,i)=>{
+    const r=res[s.id];
+    let col = r?COLORS.res : (s.type==="vip"?COLORS.vip: s.type==="ev"?COLORS.ev: s.type==="guest"?COLORS.guest:COLORS.free);
+    if(selected===s.id) col=COLORS.sel;
+    s.mesh.material.color.setHex(col); s.mesh.material.opacity = r?.35:.6;
+    if(r){const car=makeCar(CAR_COLORS[(i*7)%CAR_COLORS.length]); car.position.set(s.x,0,s.z); car.rotation.y=s.side?-Math.PI/2:s.rot; carGroup.add(car)}
+  });
+}
+
+/* ---- kamera görünümleri ---- */
+const VIEWS={iso:[[70,60,95],[2,0,5]],top:[[0,150,12],[0,0,8]],gate:[[3,6,52],[3,2,10]]};
+let anim=null;
+function goView(v){const [p,t]=VIEWS[v];anim={fromP:camera.position.clone(),toP:new THREE.Vector3(...p),fromT:controls.target.clone(),toT:new THREE.Vector3(...t),k:0}}
+camera.position.set(...VIEWS.iso[0]); controls.target.set(...VIEWS.iso[1]);
+document.querySelectorAll(".views button").forEach(b=>b.onclick=()=>goView(b.dataset.v));
+
+/* ---- etkileşim ---- */
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); const tip=document.getElementById("tip");
+function pick(e){const r=renderer.domElement.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;ray.setFromCamera(mouse,camera);const h=ray.intersectObjects(slotMeshes);return h[0]?.object.userData.slot}
+let downAt=null;
+renderer.domElement.addEventListener("pointerdown",e=>downAt=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener("pointerup",e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;const s=pick(e);if(s){selected=s.id;renderAll()}});
+renderer.domElement.addEventListener("pointermove",e=>{const s=pick(e);if(s){const r=dayRes()[s.id];tip.style.display="block";tip.style.left=(e.offsetX+14)+"px";tip.style.top=(e.offsetY+10)+"px";tip.textContent=`${s.id} · ${TYPE_LABEL[s.type]} · ${r?("Rezerve: "+r.for):"Boş"}`;renderer.domElement.style.cursor="pointer"}else{tip.style.display="none";renderer.domElement.style.cursor="grab"}});
+
+function resize(){const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener("resize",resize);
+let t0=0;
+(function loop(t){requestAnimationFrame(loop);
+  if(anim){anim.k=Math.min(1,anim.k+.04);const e=1-Math.pow(1-anim.k,3);camera.position.lerpVectors(anim.fromP,anim.toP,e);controls.target.lerpVectors(anim.fromT,anim.toT,e);if(anim.k>=1)anim=null}
+  sea.position.y=.05+Math.sin(t/900)*.03; controls.update(); renderer.render(scene,camera)})();
+
+/* ================== PANEL ================== */
+const $=id=>document.getElementById(id);
+function toast(m){const el=$("toast");el.textContent=m;el.style.opacity=1;clearTimeout(el._t);el._t=setTimeout(()=>el.style.opacity=0,2200)}
+function addLog(m){logs.unshift({t:new Date().toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"}),m});renderLog()}
+function renderLog(){$("log").innerHTML=logs.length?logs.map(l=>`<div><span>${l.m}</span><span class="muted">${l.t}</span></div>`).join(""):'<span class="muted">Henüz işlem yok.</span>'}
+
+USERS.forEach(u=>{const o=document.createElement("option");o.value=u.id;o.textContent=`${u.name}  (${ROLES[u.level]})`;$("user").appendChild(o)});
+$("user").value=currentUser.id;
+$("user").onchange=e=>{currentUser=USERS.find(u=>u.id==e.target.value);renderAll()};
+$("date").value=currentDate;
+$("date").onchange=e=>{currentDate=e.target.value;selected=null;renderAll()};
+function shift(n){const d=new Date(currentDate);d.setDate(d.getDate()+n);currentDate=iso(d);$("date").value=currentDate;selected=null;renderAll()}
+$("prevDay").onclick=()=>shift(-1); $("nextDay").onclick=()=>shift(1);
+
+function renderPerm(){
+  const ok=canManage(currentUser); const el=$("permBox");
+  el.className="perm "+(ok?"yes":"no");
+  el.innerHTML= ok
+    ? `✔ ${ROLES[currentUser.level]} yetkisi: rezervasyon yapabilir, iptal edebilir ve başkasına atayabilir.${currentUser.level>=VIP_LEVEL?" Üst yönetim yerlerini de atayabilir.":""}`
+    : `👁 ${ROLES[currentUser.level]} yalnızca görüntüleyebilir. Rezervasyon için Direktör ve üstü yetki gerekir.`;
+}
+function renderStats(){const n=Object.keys(dayRes()).length;$("sFree").textContent=SLOTS.length-n;$("sRes").textContent=n;$("sPct").textContent=Math.round(n/SLOTS.length*100)+"%"}
+function renderDayList(){
+  const r=dayRes();const ids=Object.keys(r).sort();
+  $("dayList").innerHTML=ids.length?ids.map(id=>`<div><span><b>${id}</b> ${r[id].for}</span><span class="muted">${r[id].plate}</span></div>`).join(""):'<span class="muted">Bu gün için rezervasyon yok.</span>';
+}
+function renderSlot(){
+  const box=$("slotInfo");
+  if(!selected){box.innerHTML='<h3>Seçili park yeri</h3><div class="muted">3D sahnede bir park yerine tıklayın.</div>';return}
+  const s=SLOTS.find(x=>x.id===selected), r=dayRes()[s.id], u=currentUser, ok=canManage(u);
+  const vipBlocked = s.type==="vip" && u.level<VIP_LEVEL;
+  let html=`<h3>Seçili park yeri</h3><div class="big">${s.id}</div><div class="muted">${TYPE_LABEL[s.type]} · ${s.side?"Yan bahçe":"Ön bahçe"} · ${new Date(currentDate).toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long"})}</div>`;
+  if(r){
+    const by=USERS.find(x=>x.id===r.by);
+    const canCancel = ok && (!by || by.level<=u.level);
+    html+=`<div style="margin-top:10px"><b>${r.for}</b><br><span class="muted">Plaka: ${r.plate}${r.note?" · "+r.note:""}<br>Rezervasyonu yapan: ${by?by.name:"-"}</span></div>
+      <button class="dng" style="margin-top:10px;width:100%" id="cancelBtn" ${canCancel?"":"disabled"}>Rezervasyonu iptal et</button>
+      ${ok&&!canCancel?'<div class="muted" style="margin-top:6px">Üst kademenin yaptığı rezervasyonu iptal edemezsiniz.</div>':""}`;
+  } else if(!ok){
+    html+=`<div class="perm no" style="margin-top:10px">Bu yer boş. Rezervasyon için Direktör ve üstü yetkisi gerekir.</div>`;
+  } else if(vipBlocked){
+    html+=`<div class="perm no" style="margin-top:10px">Üst yönetim yerleri yalnızca GMY ve Genel Müdür tarafından atanabilir.</div>`;
+  } else {
+    const opts=USERS.map(x=>`<option value="${x.id}" ${x.id===u.id?"selected":""}>${x.name}</option>`).join("")+`<option value="guest">Misafir…</option>`;
+    html+=`<label>Kimin için</label><select id="forSel">${opts}</select>
+      <div id="guestBox" style="display:none"><label>Misafir adı / firma</label><input id="guestName" placeholder="Örn. Acente ziyareti"></div>
+      <label>Plaka</label><input id="plate" value="${u.plate}">
+      <label>Not</label><input id="note" placeholder="İsteğe bağlı">
+      <label class="row" style="align-items:center;gap:6px"><input type="checkbox" id="week" style="width:auto"> Hafta içi 5 gün boyunca</label>
+      <button class="pri" style="margin-top:10px;width:100%" id="resBtn">Rezerve et</button>`;
+  }
+  box.innerHTML=html;
+  const fs=$("forSel");
+  if(fs) fs.onchange=()=>{const g=fs.value==="guest";$("guestBox").style.display=g?"block":"none";const x=USERS.find(y=>y.id==fs.value);$("plate").value=x?x.plate:""};
+  if($("resBtn")) $("resBtn").onclick=()=>{
+    const v=fs.value, target=USERS.find(y=>y.id==v);
+    const name = v==="guest" ? ("Misafir – "+($("guestName").value.trim()||"Ziyaretçi")) : target.name;
+    const plate=$("plate").value.trim().toUpperCase(); if(!plate){toast("Plaka girin");return}
+    // aynı kişiye aynı gün tek yer kuralı
+    const days=[currentDate]; if($("week").checked){let d=new Date(currentDate);while(days.length<5){d.setDate(d.getDate()+1);if(d.getDay()%6)days.push(iso(d))}}
+    let made=0,skipped=0;
+    days.forEach(day=>{const R=(reservations[day] ||= {});
+      const dup = target && Object.values(R).some(x=>x.userId===target.id);
+      if(R[s.id]||dup){skipped++;return}
+      R[s.id]={userId:target?target.id:null,for:name,plate,by:u.id,note:$("note").value.trim()};made++});
+    store.set(reservations);
+    addLog(`${u.name} → ${s.id} ${name} (${made} gün)`); toast(`${s.id} rezerve edildi${skipped?` · ${skipped} gün atlandı (dolu/çift kayıt)`:""}`); renderAll();
+  };
+  if($("cancelBtn")) $("cancelBtn").onclick=()=>{const r0=dayRes()[s.id];delete dayRes()[s.id];store.set(reservations);addLog(`${u.name} iptal etti: ${s.id} (${r0.for})`);toast(`${s.id} iptal edildi`);renderAll()};
+}
+function renderAll(){renderPerm();renderStats();renderDayList();renderSlot();refresh3D()}
+
+resize(); renderAll(); renderLog();
+</script>
+</body>
+</html>
